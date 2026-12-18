@@ -1,0 +1,299 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx,booktabs,tabularx,array,float,amsmath,hyperref}
+\hypersetup{hidelinks}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.2}
+\newcommand{\capture}[2]{%
+  \begin{figure}[H]\centering
+  \includegraphics[width=.88\linewidth,height=.32\textheight,keepaspectratio]{#1}
+  \caption{#2}\end{figure}}
+
+\newcommand{\StudentName}{EZZOUBAIR ZARQI}
+\newcommand{\ModuleName}{Cloud Computing}
+\newcommand{\Professor}{Prof. C. EL AMRANI}
+\newcommand{\AcademicYear}{2026--2027}
+
+\title{\normalsize \ModuleName\ -- Assignment 2\\[.4cm]
+\LARGE\bfseries CloudAnalyst: Simulation of Cloud Platform Performance and Cost}
+\author{\textbf{\StudentName}\\
+\small Supervised by: \Professor}
+\date{\small \AcademicYear}
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\large Project repository: \url{https://github.com/regisx001/assignment-2-cloud-computing}
+\end{center}
+
+\vspace{1em}
+
+\begin{abstract}
+We simulated a user base in Africa served by data centers in Europe and North
+America. The average response time stayed near 300~ms in almost all runs
+because it is fixed by network latency, while the total cost varied from
+\$14.98 to \$50.74 with the number of VMs instantiated. Moving the data center
+into the user region cut the average response time to 50.78~ms and the cost to
+\$10.18. With real provider prices, Azure gave the lowest total cost (\$8.67)
+and all providers gave identical response times. Reducing the instruction
+length removed the peak-hour queueing. A single aws Paris region cost
+\$12.35.
+\end{abstract}
+
+\section{Exercise 1: Baseline Simulation}
+\label{sec:ex1}
+
+UB1 (Africa) sends 100 requests/user/hour, peak 19h--22h. DC1 (Europe): 5
+machines (2~Go RAM, 2 cores, 10\,000~MIPS), 2 VMs; DC2 (North America): 2
+machines (8~Go RAM, 4 cores, 20\,000~MIPS), 3 VMs. Each request executes
+150~MI, broker \emph{Optimize Response Time}, balancing \emph{Round Robin}, 24~h.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Exercise 1: response time and cost}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Metric} & \textbf{Avg} & \textbf{Min} & \textbf{Max} \\
+\midrule
+Overall response time (ms)       & 301.72 & 210.26 & 35\,539.52 \\
+Data center processing (ms)      & 1.83   & 0.02   & 35\,245.51 \\
+\midrule
+\textbf{Cost} & \textbf{VM (\$)} & \textbf{Transfer (\$)} & \textbf{Total (\$)} \\
+\midrule
+DC1 & 4.80  & 5.38 & 10.18 \\
+DC2 & 7.20  & 0.00 & 7.20  \\
+\midrule
+Total & 12.00 & 5.38 & \textbf{17.38} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\capture{images/ex1-response-time.png}{Hourly average response time for UB1.}
+\capture{images/ex1-processing-dc1.png}{Hourly average processing time for DC1.}
+
+The simulation shows that more than 99\% of the response time is network
+delay between Africa and Europe, not processing. The maximum of 35.5~s comes
+from DC1 queueing requests during the 19h--22h peak, while DC2 stays below
+0.58~ms: the broker keeps sending trafic to the nearest data center even when
+it saturates. On the cost side, DC2 bills \$7.20 for three VMs that serve
+almost nothing, so the total is driven by the number of provisioned VMs
+rather than by the served load.
+
+\section{Exercise 2: Load Balancing and Service Broker Policies}
+\label{sec:ex2}
+
+Nine simulations, same configuration, varying the load balancing policy
+(Round Robin, Equally Spread, Throttled) and the broker policy (Closest Data
+Center, Optimize Response Time, Dynamically Reconfigure).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Average response time (ms) / total cost (\$) for the nine combinations}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Load balancing} & \textbf{Closest DC} & \textbf{Optimize RT} & \textbf{Dynamic Reconf.} \\
+\midrule
+Round Robin    & 300.33 / 14.98 & 301.72 / 17.38 & 301.46 / 50.74 \\
+Equally Spread & 300.33 / 14.98 & 301.72 / 17.38 & 311.44 / 50.74 \\
+Throttled      & \textbf{300.29 / 14.98} & 300.36 / 17.38 & 311.44 / 50.74 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\capture{images/ex2-response-time.png}{Hourly response time, Throttled with Closest Data Center.}
+\capture{images/ex2-load-dc1.png}{Hourly loading of DC1 with Dynamically Reconfigure with Load.}
+
+After comparison, the average response time varies by only 11~ms across the
+nine runs: geography sets a floor that no policy can lower. The worst cases
+separate the policies far more clearly, with 390~ms for Closest Data Center
+against 35.5~s for Optimize Response Time and 44.6~s for Dynamically
+Reconfigure. The cheapest runs are the three Closest Data Center combinations
+at \$14.98, which leave DC2 unused, while the dynamic policy reaches \$50.74
+by instantiating extra VMs at DC1 during the peak. Here the best response
+time and the lowest cost coincide, but only because one user base sits next
+to one data center. In general the two minima do not have to agree, since
+lowering latency can require more VMs and more transfer.
+
+\section{Exercise 3: Centralized versus Distributed Configuration}
+\label{sec:ex3}
+
+DC2 is removed and DC1, with the same specifications, moves to Africa, in the
+same region as UB1. All other parameters stay unchanged.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Distributed (Ex.1) versus centralized (Ex.3)}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Metric} & \textbf{Ex.1 distributed} & \textbf{Ex.3 centralized} & \textbf{Variation} \\
+\midrule
+Average response time (ms)   & 301.72 & 50.78 & $-83\%$ \\
+Maximum response time (ms)   & 35\,539.52 & 66.05 & $-99.8\%$ \\
+VM cost (\$)                 & 12.00  & 4.80  & $-60\%$ \\
+Data transfer cost (\$)      & 5.38   & 5.38  & $0\%$ \\
+Total cost (\$)              & 17.38  & 10.18 & $-41\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Putting the data center in the user region divides the average response time
+by six and eliminates the peak queueing, simply because the transcontinental
+delay disappears. The cost drops by \$7.20, exactly the price of the three
+dropped DC2 VMs, while the transfer cost is unchanged since the request volume
+is identical. Centralization wins in this specific case: all users sit in one
+region and DC2 was nearly idle. Once users spread across regions, distribution
+becomes necessary for latency, failover and data residency, and each data
+center must be sized for its own load.
+
+\section{Exercise 4: Real Cloud Provider VM Costs}
+\label{sec:ex4}
+
+We replaced the simulated VM price with real on-demand prices for comparable
+general-purpose instances (2 vCPU / 4~GB): AWS \textbf{t3.medium}, Azure
+\textbf{B2s}, GCP \textbf{e2-medium}. Everything else is unchanged.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Real prices and simulation results per provider}
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Provider} & \textbf{Instance} & \textbf{\$/hr} & \textbf{VM (\$)} & \textbf{Transfer (\$)} & \textbf{Total (\$)} & \textbf{Avg RT (ms)} \\
+\midrule
+AWS   & t3.medium  & 0.0416 & 4.99 & 4.84 & 9.83  & 301.72 \\
+Azure & B2s        & 0.0416 & 3.99 & 4.68 & \textbf{8.67}  & 301.71 \\
+GCP   & e2-medium  & 0.0335 & 4.02 & 6.45 & 10.47 & 301.72 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The interesting point is that GCP has the cheapest VM price but the highiest
+total. Its egress price (\$0.12/GB against \$0.09 for AWS and \$0.087 for
+Azure) outweighs the VM discount, so Azure ends up cheapest at \$8.67. The VM
+hourly price alone is therefore not a valid comparison criterion. Response
+times are identical across the three runs, because in CloudAnalyst prices
+only affect cost, never performance. The cheapest provider does not gives
+better performance; in a real cloud, CPU generation, burst credits and network
+throughput could still differentiate them.
+
+\section{Exercise 5: Modeling a Real SaaS Application}
+\label{sec:ex5}
+
+A SaaS service computes $0+1+\dots+N$ per request, each addition counting as
+one CPU instruction.
+
+\textbf{a)} For $N=5$: \textbf{5 additions}, hence 5 instructions.
+\textbf{b)} In general $f(N)=N$: one addition per term from 1 to $N$. This
+depends on the implementation; the closed form $N(N+1)/2$ would need only
+three instructions.
+\textbf{c)} For $N=100\,000$: $100\,000$ instructions $= \textbf{0.1~MI}$.
+
+\textbf{d)} We re-ran Exercise 1 with a reduced instruction length of 10~MI
+instead of 150~MI.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Exercise 1 (150~MI) versus reduced instruction length (10~MI)}
+\label{tab:ex5}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{150 MI} & \textbf{10 MI} \\
+\midrule
+Avg. response time (ms)         & 301.72 & 300.18 \\
+Max response time (ms)          & 35\,539.52 & \textbf{547.51} \\
+Avg. DC processing (ms)         & 1.83 & 0.29 \\
+Max DC processing (ms)          & 35\,245.51 & \textbf{0.67} \\
+Grand total cost (\$)           & 17.38 & 17.38 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As expected, the average barely moves because it is dominated by network
+latency. The maximum drops by a factor of 65: with lighter requst, the
+peak-hour queue disappears. The cost does not change, since CloudAnalyst
+bills VM time and transfer, not instructions. This parameter controls the CPU
+load per request, and once it becomes small, response time is essentially
+network latency.
+
+\section{Exercise 6: Realistic Global Deployment}
+\label{sec:ex6}
+
+\textbf{Scenario.} An AI-assisted job platform for Moroccan users: job
+search, CV adaptation, skills comparison, application monitoring. UB1 is in
+Morocco. AWS has no North African region, so we host on a single data center
+in the AWS Europe (Paris) region, \texttt{eu-west-3}.
+
+\textbf{Why Paris.} It is the closest AWS region to Morocco, ahead of Ireland,
+Frankfurt and Cape Town, and France hosts a large Moroccan-speaking diaspora.
+The price premium is moderate: t3.medium costs \$0.0472/hr in Paris against
+\$0.0416 in \texttt{us-east-1} (+13.5\%), EBS gp3 \$0.093/GB-month against
+\$0.080 (+16\%), egress unchanged at \$0.09/GB. We accept this premium for the
+lowest available latency.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Single AWS Paris region versus Exercise 1}
+\label{tab:ex6}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{Ex.1 distributed} & \textbf{Ex.6 Paris} \\
+\midrule
+Avg. response time (ms) & 301.72 & 300.43 \\
+Max response time (ms)  & 35\,539.52 & \textbf{397.58} \\
+VM cost (\$)            & 12.00 & \textbf{2.27} \\
+Data transfer cost (\$) & 5.38  & 10.09 \\
+Grand total (\$)        & 17.38 & \textbf{12.35} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Comparing the two configurations, centralizing on one region divides the VM
+cost by more than five and lowers the total to \$12.35, despite a higher
+transfer cost since all traffic transits through one point. The average
+response time stays near 300~ms, which exposes a simulator limit: latency
+comes from an internal table, so naming the data center after a real region
+does not reproduce the real Casablanca--Paris delay. For an early-stage,
+single-country platform, one nearby region is the rational choice;
+multi-region becomes justified with users on several continents, failover
+requirements or data residency rules.
+
+\section{Exercise 7: Reflection}
+\label{sec:ex7}
+
+Three limitations of CloudAnalyst noticed during this assignement:
+
+\begin{itemize}
+\item \textbf{Linear cost model.} Fixed price per VM-hour and per GB, no free
+tier, no price tiers, no discounts. In Exercise 4 the ranking depended only on
+the unit prices entered. A realistic tool should model real billing rules.
+\item \textbf{Fixed network latency.} In Exercise 6, renaming the data center
+after AWS Paris changed nothing, because latency comes from an internal table,
+not from geography, routing or congestion. A realistic platform should derive
+latency from actual locations and model its variability.
+\item \textbf{Simplified application and scaling.} One instruction length
+parameter, fixed VM count, no autoscaling. A realistic tool would model the
+real workload and adjust resources to demand.
+\end{itemize}
+
+\section*{Conclusion}
+
+Two factors explain almost everything in these simulations: response time is
+set by network latency and peak-hour queueing, while cost is set by the number
+of VMs and the data transfer volume. Policies and prices change the bill far
+more than the average latency. The right deployment puts capacity close to
+users without provisioning idle infrastructure.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{cloudanalyst} CloudAnalyst simulator, CloudSim-based visual tool for
+cloud environment analysis.
+\bibitem{aws} Amazon EC2 on-demand pricing. \url{https://aws.amazon.com/ec2/pricing/on-demand/}
+\bibitem{azure} Azure Virtual Machines pricing. \url{https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/}
+\bibitem{gcp} Google Compute Engine pricing. \url{https://cloud.google.com/compute/pricing}
+\end{thebibliography}
+
+\end{document}
